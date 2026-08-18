@@ -35,7 +35,7 @@ h1{font-size:clamp(28px,5vw,48px);line-height:1.02;margin:10px 0}.sub{color:var(
     <section class="panel">
       <div class="small">KARTU UCAPAN DIGITAL</div>
       <h1>Buat momen jadi lebih <span style="color:var(--accent)">berkesan.</span></h1>
-      <p class="sub">Tulis pesan personal, pilih suasana, tambahkan foto/video, lalu bagikan satu link kepada orang spesial.</p>
+      <p class="sub">Tulis pesan personal, pilih suasana, tambahkan foto, lalu bagikan satu link kepada orang spesial.</p>
 
       <div class="field"><label>Untuk</label><input id="to" placeholder="Nama penerima" maxlength="60"></div>
       <div class="field"><label>Judul</label><input id="title" value="Untuk seseorang yang istimewa" maxlength="70"></div>
@@ -51,14 +51,13 @@ h1{font-size:clamp(28px,5vw,48px);line-height:1.02;margin:10px 0}.sub{color:var(
         </div>
       </div>
 
-      <div class="field"><label>Foto / video dari perangkat</label><input id="media" type="file" accept="image/*,video/*"></div>
-      <div class="field"><label>Link lagu Spotify / YouTube</label><input id="music" placeholder="https://open.spotify.com/... atau https://youtube.com/..."></div>
-      <div class="hint">Untuk kartu yang dibagikan lewat link, gunakan foto berukuran kecil. Video besar dapat membuat link terlalu panjang pada mode tanpa server.</div>
+      <div class="field"><label>Foto dari perangkat</label><input id="media" type="file" accept="image/*"></div>
+      <div class="field"><label>Link lagu Spotify / YouTube</label><input id="music" placeholder="https://spotify.com/... atau https://youtube.com/..."></div>
+      <div class="hint">Tips: Gunakan foto berukuran kecil agar link yang dibagikan tidak terpotong oleh aplikasi chat.</div>
 
       <div class="divider"></div>
       <div class="row">
-        <button class="btn" id="share">♥ Buat & Bagikan Link</button>
-        <button class="btn secondary" id="copy">Salin Link</button>
+        <button class="btn" id="share">♥ Salin & Bagikan Link</button>
         <button class="btn secondary" id="whatsapp">WhatsApp</button>
       </div>
       <div class="status" id="status"></div>
@@ -96,16 +95,16 @@ function render(){
  $("pImg").classList.add("hidden"); $("pVideo").classList.add("hidden");
  if(state.media){
    if(state.mediaType.startsWith("image/")){$("pImg").src=state.media;$("pImg").classList.remove("hidden")}
-   if(state.mediaType.startsWith("video/")){$("pVideo").src=state.media;$("pVideo").classList.remove("hidden")}
  }
- $("pMusic").textContent=state.music?`♫ ${state.music.includes("spotify")?"Spotify":"YouTube"} • buka untuk memutar`:"♫ Musik akan tersedia saat kartu dibuka";
+ $("pMusic").textContent=state.music?`♫ Buka tautan musik`:"♫ Musik tidak disetel";
 }
+
 ["to","title","message","from","music"].forEach(id=>$(id).addEventListener("input",()=>{readFields();render()}));
 document.querySelectorAll(".theme").forEach(b=>b.onclick=()=>{document.querySelectorAll(".theme").forEach(x=>x.classList.remove("active"));b.classList.add("active");state.theme=b.dataset.theme;render()});
 
 $("media").onchange=()=>{
  const f=$("media").files[0]; if(!f)return;
- if(f.size>7*1024*1024){$("status").textContent="Media terlalu besar untuk mode link langsung. Pilih file di bawah 7 MB.";return}
+ if(f.size>2*1024*1024){$("status").textContent="Foto terlalu besar! Maksimal 2 MB agar link tidak rusak.";return}
  const r=new FileReader(); r.onload=()=>{state.media=r.result;state.mediaType=f.type;render()}; r.readAsDataURL(f);
 };
 
@@ -113,54 +112,40 @@ function enc(obj){return btoa(unescape(encodeURIComponent(JSON.stringify(obj))))
 function dec(s){return JSON.parse(decodeURIComponent(escape(atob(s.replaceAll("-","+").replaceAll("_","/")+"=="))))}
 function makeLink(){readFields();return location.href.split("#")[0]+"#card="+enc(state)}
 function setStatus(t){$("status").textContent=t}
+
+// Membaca data otomatis saat link dibuka oleh penerima
 function loadHash(){
  if(!location.hash.startsWith("#card="))return;
  try{
   state={...state,...dec(location.hash.slice(6))};
   $("to").value=state.to;$("title").value=state.title;$("message").value=state.message;$("from").value=state.from;$("music").value=state.music;
-  document.querySelectorAll(".theme").forEach(x=>x.classList.toggle("active",x.dataset.theme===state.theme)); render();
-  setStatus("Kartu siap dibuka. Bagikan link ini kepada penerima.");
- }catch(e){setStatus("Link kartu tidak valid atau terlalu panjang.");}
+  document.querySelectorAll(".theme").forEach(x=>x.classList.toggle("active",x.dataset.theme===state.theme)); 
+  render();
+  setStatus("✨ Kartu berhasil dimuat untuk penerima!");
+ }catch(e){setStatus("Gagal memuat isi kartu dari link.");}
 }
-$("copy").onclick=async()=>{const link=makeLink();try{await navigator.clipboard.writeText(link);setStatus("Link berhasil disalin.");}catch(e){prompt("Salin link berikut:",link)}};
 
-// --- BAGIAN YANG DIPERBAIKI ---
+// Tombol Salin & Bagikan Link yang Aman
 $("share").onclick=async()=>{
   const link=makeLink();
-  history.replaceState(null,"",link);
-  render();
-  
-  if(navigator.share){
-    try{
-      await navigator.share({
-        title: state.title,
-        text: `Kamu mendapat kartu ucapan dari ${state.from || "seseorang"}.`,
-        url: link
-      });
-      setStatus("Berhasil dibagikan!");
-    } catch(e) {
-      // Jika fitur share error/diblokir, otomatis beralih ke fitur Salin Link
-      try {
-        await navigator.clipboard.writeText(link);
-        setStatus("Sistem bagikan diblokir browser. Link otomatis disalin!");
-      } catch(err) {
-        prompt("Salin link berikut secara manual:", link);
-      }
-    }
-  } else {
-    try {
-      await navigator.clipboard.writeText(link);
-      setStatus("Link berhasil dibuat dan disalin ke clipboard.");
-    } catch(err) {
-      prompt("Salin link berikut secara manual:", link);
-    }
+  try{
+    await navigator.clipboard.writeText(link);
+    setStatus("Link berhasil disalin! Silakan tempel (paste) ke WhatsApp.");
+  }catch(e){
+    prompt("Salin link berikut:", link);
   }
 };
-// ------------------------------
 
-$("whatsapp").onclick=()=>{const link=makeLink();window.open("https://wa.me/?text="+encodeURIComponent(`Aku punya sesuatu untukmu ♥\nBuka kartunya di sini: ${link}`),"_blank")};
-$("openShared").onclick=()=>location.hash?loadHash():alert("Tempel/buka URL kartu yang sudah dibagikan di browser.");
-loadHash();
+// Tombol Langsung WhatsApp
+$("whatsapp").onclick=()=>{
+  const link=makeLink();
+  window.open("https://wa.me/?text="+encodeURIComponent(`Aku punya sesuatu untukmu ♥\nBuka kartunya di sini: ${link}`),"_blank");
+};
+
+$("openShared").onclick=()=>location.hash?loadHash():alert("Pastikan Anda membuka tautan lengkap yang dibagikan.");
+
+// Jalankan pengecekan saat halaman diakses
+window.onload = loadHash;
 </script>
 </body>
 </html>
